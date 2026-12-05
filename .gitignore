@@ -156,5 +156,3 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# symlink tới /root/.dsh/profiles/node_modules dùng cho test
-node_modules

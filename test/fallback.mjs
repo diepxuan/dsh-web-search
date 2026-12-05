@@ -1,6 +1,7 @@
 // Integration tests: the transparent fallback actually runs when the default
 // search provider fails, using a real cordis Context and a real WebRuntime.
-// No network: global fetch is stubbed. Run with `node test/fallback.mjs`.
+// No network: global fetch is stubbed. Run via:
+//   node --import ./test/resolve.mjs test/fallback.mjs
 import assert from "node:assert/strict";
 import { Context } from "@deepseek-ai/cordis";
 import { WebRuntime, WebError } from "@deepseek-ai/dsh-web";

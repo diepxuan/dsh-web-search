@@ -1,5 +1,8 @@
 // Unit tests for the pure helpers of @diepxuan/dsh-web-search-rest.
-// No DSH runtime and no network: run with `node test/unit.mjs`.
+// No DSH runtime and no network. Run via:
+//   node --import ./test/resolve.mjs test/unit.mjs
+// `--import` registers the peer resolver BEFORE the import graph is linked; a
+// plain `node test/unit.mjs` fails with ERR_MODULE_NOT_FOUND by design.
 import assert from "node:assert/strict";
 import {
 	buildRequestBody,

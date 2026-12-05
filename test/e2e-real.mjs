@@ -6,7 +6,7 @@
 // gateway — all through the ordinary `ctx.web.search()` path the model uses.
 //
 // Requires the live gateway and a stored NINEROUTER_API_KEY.
-// Run: `node test/e2e-real.mjs`
+// Run: `node --import ./test/resolve.mjs test/e2e-real.mjs`
 import { readFileSync } from "node:fs";
 import { Context } from "@deepseek-ai/cordis";
 import { WebRuntime, WebError } from "@deepseek-ai/dsh-web";

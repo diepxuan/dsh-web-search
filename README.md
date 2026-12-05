@@ -146,10 +146,21 @@ key 9router, primary fail nhanh rồi plugin tiếp quản.
 
 ```sh
 node --check lib/index.js
-node test/unit.mjs       # 19 test: pure helpers, không cần DSH/network
-node test/fallback.mjs   # 14 test: WebRuntime thật + fetch stub
-node test/e2e-real.mjs   # gọi gateway SỐNG, cần NINEROUTER_API_KEY
+node --import ./test/resolve.mjs test/unit.mjs       # 19 test: pure helpers
+node --import ./test/resolve.mjs test/fallback.mjs   # 14 test: WebRuntime thật
+node --import ./test/resolve.mjs test/e2e-real.mjs   # gọi gateway SỐNG
 ```
+
+Repo **không có `node_modules`** và không cần symlink. Lúc chạy thật, DSH
+profile resolver tự cấp các package `@deepseek-ai/*` cho plugin từ installation
+scope — plugin `import` được mà không cần `node_modules` local.
+
+Chạy trực tiếp `node test/unit.mjs` thì không có resolver đó, nên
+`test/resolve.mjs` đăng ký một module hook trỏ cùng bare specifier về đúng các
+package mà bản service đang dùng. **Phải dùng `--import`**: hook phải được đăng
+ký trước khi import graph được link. Nếu chỉ `import "./resolve.mjs"` ở đầu
+file test thì static import trong `lib/index.js` đã resolve xong và fail với
+`ERR_MODULE_NOT_FOUND`.
 
 `test/fallback.mjs` phủ: fallback chạy ngay khi primary throw, primary không bị
 gọi hai lần, cancellation không fallback, breaker mở đúng, `max_results` từ
