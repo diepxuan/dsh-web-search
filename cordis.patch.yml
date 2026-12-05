@@ -1,0 +1,23 @@
+# @diepxuan/dsh-web-search-rest bundle patch.
+#
+# Mounts the plugin row only. It deliberately does NOT touch the `web` row:
+#
+#   - The shipped default is `searchProvider: deepseek-official`, which is exactly
+#     the topology this plugin wants — the default stays primary and this plugin
+#     is the FALLBACK behind it. Pinning `9router-search` here would make this
+#     plugin the primary and silently disable the fallback wrap.
+#   - Leaving the row alone also avoids the loader's config-replacement footgun:
+#     a patch REPLACES an entry's whole `config` object (no deep merge), so any
+#     partial override here would drop `fetchProvider: http`.
+#
+# If you ever want this plugin to BE the primary instead, set
+# `web.searchProvider: 9router-search` in the PROFILE patch; apply() detects that
+# and skips the wrap, so the provider is never called twice.
+- insert:
+    - id: web-search-rest
+      name: '@diepxuan/dsh-web-search-rest'
+      config:
+        baseURL: http://9router.diepxuan.corp:3000/v1
+        upstreamProvider: brave-search
+        apiKeyEnv: NINEROUTER_API_KEY
+        maxResults: 5
