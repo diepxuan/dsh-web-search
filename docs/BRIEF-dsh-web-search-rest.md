@@ -1,5 +1,21 @@
 # BRIEF — Plugin `@diepxuan/dsh-web-search-rest` (search qua `/v1/search`)
 
+> **TÀI LIỆU LỊCH SỬ — KHÔNG LÀM THEO MÙ QUÁNG.**
+>
+> Đây là brief ban đầu, viết TRƯỚC khi plugin được cài và đo thật. Một số kết luận
+> trong đây đã bị thay thế bởi `README.md` (nguồn sự thật hiện hành). Đặc biệt:
+>
+> - **§4 và §7 khuyên `web.searchProvider: 9router-search` là SAI cho kiến trúc
+>   hiện tại.** Plugin chạy như **fallback** phía sau `deepseek-official`; đặt nó
+>   làm primary sẽ khiến `installFallback()` bỏ wrap và **vô hiệu hoá fallback**.
+>   Giữ nguyên `web.searchProvider: deepseek-official`.
+> - **Không có `provider` trong request body là SAI.** Gateway route theo `provider`;
+>   chỉ gửi `model` trả HTTP 400 `Unknown provider`. Xem `buildRequestBody()`.
+> - **"Không cần `dsh.bundle`" là SAI.** Package khai `dsh.bundle.patch`, và
+>   `dsh plugin add` reconcile profile qua đường đó.
+>
+> Đọc `README.md` trước khi làm bất cứ điều gì với repo này.
+
 Tài liệu bàn giao cho session mới. Mục tiêu: viết một **DSH search provider plugin** độc lập,
 sạch, upgrade-proof, gọi `POST /v1/search` của 9router thay vì `/v1/messages`.
 

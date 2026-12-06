@@ -89,11 +89,15 @@ Nguyên tắc bắt buộc:
 4. Self-review: queue tail nuốt lỗi, guard chống bọc kép, không đụng `web_fetch`.
 5. Verification bắt buộc:
    ```sh
-   node --check lib/index.js
-   node test/unit.mjs
-   node test/fallback.mjs
+   npm test          # = node --check + unit + fallback
    ```
-   Thay đổi gateway/config thì thêm `node test/e2e-real.mjs` (gọi thật, tốn 0.005 USD/query).
+   Chạy tay từng bước (phải có `--import ./test/resolve.mjs`, xem AGENTS.md §5):
+   ```sh
+   node --check lib/index.js
+   node --import ./test/resolve.mjs test/unit.mjs
+   node --import ./test/resolve.mjs test/fallback.mjs
+   ```
+   Thay đổi gateway/config thì thêm `node --import ./test/resolve.mjs test/e2e-real.mjs` (gọi thật, tốn 0.005 USD/query).
 6. Nếu có review loop thì xử lý đến khi không còn blocker.
 7. Cập nhật tài liệu (`README.md`/`MEMORY.md`) nếu cần.
 8. Báo cáo cuối bằng chứng cụ thể.

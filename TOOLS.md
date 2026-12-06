@@ -34,7 +34,7 @@ Ghi chú môi trường riêng của workspace `@diepxuan/dsh-web-search-rest`.
 
 - `cat`, `head`, `tail`, `grep`, `ls`, `stat`, `diff`
 - `node --check lib/index.js`
-- `node test/unit.mjs`, `node test/fallback.mjs` (không gọi mạng)
+- `npm test` hoặc `node --import ./test/resolve.mjs test/unit.mjs` + `... test/fallback.mjs` (không gọi mạng)
 - `git status/log/diff/show`
 - `systemctl status dsh-web`, `journalctl -u dsh-web`
 - `dsh --profile web --dump-config` (chỉ đọc)

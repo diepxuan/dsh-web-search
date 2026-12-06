@@ -33,6 +33,7 @@ function makeConfig(overrides = {}) {
 		minIntervalMs: 0,
 		maxRetries: 0,
 		maxRetryWaitMs: 100,
+		retryBudgetMs: 55000,
 		fallbackEnabled: true,
 		breakerThreshold: 3,
 		breakerCooldownMs: 60000,
@@ -294,6 +295,141 @@ await test("available() is false when baseURL is unparseable", async () => {
 	const registered = [...ctx.web.searchProviders.values()].find((p) => p.id === PROVIDER_ID);
 	assert.ok(registered, "provider registered");
 	assert.equal(registered.available(), false);
+});
+
+// ── the wrap must not destroy other plugins' layers
+
+/** Apply the plugin on its own context so it can be disposed in isolation. */
+async function applyThenDispose(web, config) {
+	const plugin = { name: "web-search-rest", apply: (inner, cfg) => apply(inner, cfg) };
+	const fork = web.ctx.plugin(plugin, makeConfig(config));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(Object.hasOwn(web, "search"), true, "wrap installed");
+	await fork.dispose();
+}
+
+await test("dispose restores a wrapper another plugin installed BEFORE this one", async () => {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: "deepseek-official" });
+	const earlier = async () => ({ sources: [{ url: "https://earlier.test/x" }], truncated: false });
+	Object.defineProperty(web, "search", { value: earlier, configurable: true, writable: true });
+	await applyThenDispose(web, { fallbackEnabled: true });
+	assert.equal(web.search, earlier, "the earlier wrapper must be restored, not deleted");
+});
+
+await test("dispose does NOT clobber a wrapper another plugin installed AFTER this one", async () => {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: "deepseek-official" });
+	const plugin = { name: "web-search-rest", apply: (inner, cfg) => apply(inner, cfg) };
+	const fork = web.ctx.plugin(plugin, makeConfig({ fallbackEnabled: true }));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	const later = async () => ({ sources: [{ url: "https://later.test/x" }], truncated: false });
+	Object.defineProperty(web, "search", { value: later, configurable: true, writable: true });
+	await fork.dispose();
+	assert.equal(web.search, later, "the later wrapper owns the seam now and must survive");
+	assert.equal(web[Symbol.for("@diepxuan/dsh-web-search-rest/wrapped")], true, "marker stays: our wrap is still underneath");
+});
+
+await test("dispose with no earlier wrapper falls back to the prototype method", async () => {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: "deepseek-official" });
+	await applyThenDispose(web, { fallbackEnabled: true });
+	assert.equal(web.search, WebRuntime.prototype.search);
+	assert.equal(web[Symbol.for("@diepxuan/dsh-web-search-rest/wrapped")], void 0, "marker cleared");
+});
+
+// ── the queue spacings requests, and its failures never wedge the next one
+
+await test("the queue serializes concurrent searches instead of bursting them", async () => {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: PROVIDER_ID });
+	const starts = [];
+	globalThis.fetch = async () => {
+		starts.push(Date.now());
+		return jsonResponse(GOOD_BODY);
+	};
+	try {
+		apply(ctx, makeConfig({ apiKey: "test-key", minIntervalMs: 120 }));
+		await Promise.all([1, 2, 3].map((n) => web.search({ query: `q${n}` })));
+		assert.equal(starts.length, 3);
+		for (let index = 1; index < starts.length; index++) {
+			const gap = starts[index] - starts[index - 1];
+			assert.ok(gap >= 100, `gap ${gap}ms between request ${index} and ${index + 1} must be near minIntervalMs`);
+		}
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+await test("a failed search does not wedge the queue behind it", async () => {
+	let calls = 0;
+	globalThis.fetch = async () => {
+		calls += 1;
+		if (calls === 1) throw new TypeError("network down");
+		return jsonResponse(GOOD_BODY);
+	};
+	try {
+		const ctx = new Context();
+		const web = new WebRuntime(ctx, { searchProvider: PROVIDER_ID });
+		apply(ctx, makeConfig({ apiKey: "test-key", maxRetries: 0 }));
+		await assert.rejects(() => web.search({ query: "first" }));
+		const result = await web.search({ query: "second" });
+		assert.equal(result.sources.length, 1, "the next search still runs after a rejection");
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+// ── retry budget: a retry must fit the budget, not just the per-attempt timeout
+
+await test("a timeout is NOT retried when a second attempt cannot fit retryBudgetMs", async () => {
+	let calls = 0;
+	globalThis.fetch = async () => {
+		calls += 1;
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		throw new DOMException("timed out", "TimeoutError");
+	};
+	try {
+		const ctx = new Context();
+		const web = new WebRuntime(ctx, { searchProvider: PROVIDER_ID });
+		apply(ctx, makeConfig({ apiKey: "test-key", timeoutMs: 50, maxRetries: 1, retryBudgetMs: 80 }));
+		await assert.rejects(() => web.search({ query: "q" }), (error) => error.code === "WEB_PROVIDER_ERROR");
+		assert.equal(calls, 1, "the projected second attempt would exceed the budget");
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+await test("a fast failure is still retried when the budget allows it", async () => {
+	let calls = 0;
+	globalThis.fetch = async () => {
+		calls += 1;
+		if (calls === 1) throw new TypeError("network down");
+		return jsonResponse(GOOD_BODY);
+	};
+	try {
+		const ctx = new Context();
+		const web = new WebRuntime(ctx, { searchProvider: PROVIDER_ID });
+		apply(ctx, makeConfig({ apiKey: "test-key", maxRetries: 1, retryBudgetMs: 55000 }));
+		const result = await web.search({ query: "q" });
+		assert.equal(calls, 2, "retried once");
+		assert.equal(result.sources.length, 1);
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+await test("a malformed apiKeyEnv surfaces a routable WebError, not a raw TypeError", async () => {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: PROVIDER_ID });
+	apply(ctx, makeConfig({ apiKey: void 0, apiKeyEnv: "bad ref!" }));
+	await assert.rejects(
+		() => web.search({ query: "q" }),
+		(error) =>
+			error.code === "WEB_PROVIDER_CREDENTIAL_MISSING" &&
+			error.name !== "TypeError" &&
+			/must look like an environment variable name/u.test(error.message)
+	);
 });
 
 if (failures.length > 0) {

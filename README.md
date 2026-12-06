@@ -31,7 +31,7 @@ POST {baseURL}/search
 | Thành phần | Vai trò |
 |---|---|
 | `lib/index.js` | `RestSearchProvider` (gọi gateway) + `installFallback()` (bọc `ctx.web.search`) |
-| `cordis.patch.yml` | Chọn provider cho row `web`, và insert row mount plugin |
+| `cordis.patch.yml` | Insert row mount plugin — **không** chọn provider cho row `web` |
 | `package.json` | `dsh.bundle.patch` → loader tự áp patch khi boot |
 
 ### Hai nhiệm vụ độc lập
@@ -104,6 +104,7 @@ Mã lỗi gateway và cách xử lý:
 | `minIntervalMs` | `1500` | giãn cách start-to-start giữa request (ngưỡng đo được) |
 | `maxRetries` | `1` | 0 = tắt |
 | `maxRetryWaitMs` | `5000` | trần backoff |
+| `retryBudgetMs` | `55000` | tổng thời gian tối đa cho attempt + backoff; retry không lọt vào budget thì không thử |
 | `fallbackEnabled` | `true` | tắt để plugin chỉ là provider thường |
 | `breakerThreshold` | `3` | số fail liên tiếp mở breaker; 0 = tắt |
 | `breakerCooldownMs` | `60000` | thời gian breaker mở |
@@ -145,9 +146,16 @@ key 9router, primary fail nhanh rồi plugin tiếp quản.
 ## Kiểm thử
 
 ```sh
+npm test                                             # check + unit + fallback
+npm run test:e2e                                     # gọi gateway SỐNG
+```
+
+Chạy tay từng bước:
+
+```sh
 node --check lib/index.js
-node --import ./test/resolve.mjs test/unit.mjs       # 19 test: pure helpers
-node --import ./test/resolve.mjs test/fallback.mjs   # 14 test: WebRuntime thật
+node --import ./test/resolve.mjs test/unit.mjs       # 23 test: pure helpers
+node --import ./test/resolve.mjs test/fallback.mjs   # 22 test: WebRuntime thật
 node --import ./test/resolve.mjs test/e2e-real.mjs   # gọi gateway SỐNG
 ```
 
@@ -164,7 +172,9 @@ file test thì static import trong `lib/index.js` đã resolve xong và fail v�
 
 `test/fallback.mjs` phủ: fallback chạy ngay khi primary throw, primary không bị
 gọi hai lần, cancellation không fallback, breaker mở đúng, `max_results` từ
-request, 432 retry, 429 không retry, 401 không lộ key.
+request, 432 retry, 429 không retry, 401 không lộ key, queue giãn cách và không
+treo sau lỗi, disposer trả lại đúng layer `web.search` cho plugin khác, và
+timeout không retry khi vượt `retryBudgetMs`.
 
 `test/e2e-real.mjs` dựng `WebRuntime` thật với primary luôn throw, rồi gọi
 `ctx.web.search()` — đúng đường model đi — và nhận về 3 nguồn sống từ gateway.
@@ -190,3 +200,13 @@ thì `import ... from "@deepseek-ai/dsh-web"` fail với `failed to import`.
   và bỏ qua wrap chứ không crash.
 - Chỉ bọc capability **search**. `web_fetch` không bị ảnh hưởng.
 - Fallback không che giấu vấn đề: mỗi lần chuyển hướng đều log `warn`.
+- **Queue là serialize hoàn toàn**, không phải chỉ giãn start-to-start: một request
+  chậm làm request sau chờ thêm đúng thời gian của nó. `dsh-tool-web` chạy 4 query
+  song song nên một tool call có thể mất vài giây (đo được ~4.5s với 4 query).
+- **Disposer trả lại đúng layer `web.search` cũ.** Nếu plugin khác bọc trước, nó
+  được khôi phục; nếu plugin khác bọc sau, wrapper của họ được giữ nguyên và
+  marker `WRAPPED` cũng được giữ để reload không chồng thêm một lớp fallback.
+- **Retry có budget tổng** (`retryBudgetMs`, default 55s). Một retry chỉ được thử
+  nếu `elapsed + backoff + timeoutMs` còn lọt budget; với `timeoutMs: 30000`, một
+  timeout đã gần hết budget nên **timeout thực tế không retry** — đó là chủ ý,
+  tránh vượt budget 60s của `dsh-tool-web`.

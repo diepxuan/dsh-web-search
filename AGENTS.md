@@ -81,13 +81,20 @@ Repo nhỏ — toàn bộ nguồn:
 2. **Audit** — xác định phần bị ảnh hưởng; đọc mã DSH thật nếu cần (read-only OK)
 3. **Implement** — đúng scope, không bịa API ngoài thực tế code
 4. **Self-review** — idempotency, queue tail, không đụng `web_fetch`
-5. **Verification** — bắt buộc cả ba:
+5. **Verification** — bắt buộc, dùng `npm test` (hoặc ba lệnh tương đương):
+   ```sh
+   npm test          # = node --check + unit + fallback
+   ```
+   Chạy tay từng bước:
    ```sh
    node --check lib/index.js
-   node test/unit.mjs
-   node test/fallback.mjs
+   node --import ./test/resolve.mjs test/unit.mjs
+   node --import ./test/resolve.mjs test/fallback.mjs
    ```
-   Thay đổi gateway/config thì thêm `node test/e2e-real.mjs` (gọi thật, tốn 0.005 USD/query).
+   **Phải có `--import ./test/resolve.mjs`** — repo không có `node_modules`, hook này
+   trỏ các bare specifier `@deepseek-ai/*` về package mà service đang dùng. Chạy trần
+   `node test/unit.mjs` sẽ fail `ERR_MODULE_NOT_FOUND`.
+   Thay đổi gateway/config thì thêm `node --import ./test/resolve.mjs test/e2e-real.mjs` (gọi thật, tốn 0.005 USD/query).
 6. **Review loop** — fix theo comment
 7. **Documentation** — cập nhật `README.md`/`MEMORY.md` khi cơ chế đổi
 8. **Báo cáo cuối** — bằng chứng cụ thể, không nói "đã xong" khi chưa có output test

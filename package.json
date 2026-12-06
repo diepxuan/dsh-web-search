@@ -12,6 +12,13 @@
     "lib/index.js",
     "cordis.patch.yml"
   ],
+  "scripts": {
+    "test": "node --check lib/index.js && node --import ./test/resolve.mjs test/unit.mjs && node --import ./test/resolve.mjs test/fallback.mjs",
+    "test:e2e": "node --import ./test/resolve.mjs test/e2e-real.mjs"
+  },
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

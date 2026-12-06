@@ -28,6 +28,7 @@ const values = {
 	minIntervalMs: 1500,
 	maxRetries: 1,
 	maxRetryWaitMs: 5000,
+	retryBudgetMs: 55000,
 	fallbackEnabled: true,
 	breakerThreshold: 3,
 	breakerCooldownMs: 60000

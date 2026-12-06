@@ -96,6 +96,14 @@ test("mapResult cleans HTML entities and tags out of snippets", () => {
 	assert.equal(first.snippet, "I'm DeepSeek Harness, an open-source harness built on Cordis.");
 });
 
+test("mapResult cleans markup out of titles too, not just snippets", () => {
+	const result = mapResult(
+		{ results: [{ url: "https://x.test/a", title: "Rock &amp; <strong>Roll</strong>", snippet: "s" }] },
+		5
+	);
+	assert.equal(result.sources[0].title, "Rock & Roll");
+});
+
 test("mapResult caps at maxResults", () => {
 	assert.equal(mapResult(LIVE_BODY, 1).sources.length, 1);
 });
@@ -130,6 +138,30 @@ test("cleanSnippet returns undefined for empty or non-string input", () => {
 
 test("cleanSnippet leaves unknown entities alone instead of guessing", () => {
 	assert.equal(cleanSnippet("&notreal; stays"), "&notreal; stays");
+});
+
+test("cleanSnippet keeps a bare comparison operator (prose, not markup)", () => {
+	// Regression: matching every `<...>` pair turned "5 < 10 and 20 > 3" into "5 3".
+	assert.equal(cleanSnippet("5 < 10 and 20 > 3"), "5 < 10 and 20 > 3");
+	assert.equal(cleanSnippet("the gap < 2 points widened"), "the gap < 2 points widened");
+});
+
+test("cleanSnippet only strips tag-shaped runs, so prose survives around markup", () => {
+	assert.equal(
+		cleanSnippet("Rates rose from <strong>5%</strong> to 7% &amp; the gap < 2 points widened"),
+		"Rates rose from 5% to 7% & the gap < 2 points widened"
+	);
+});
+
+test("cleanSnippet decodes before stripping, so escaped markup does not resurface", () => {
+	// Regression: decoding AFTER stripping turned escaped script tags back into live text.
+	assert.equal(cleanSnippet("&lt;script&gt;alert(1)&lt;/script&gt;"), "alert(1)");
+	assert.equal(cleanSnippet("<p>&lt;img src=x onerror=alert(1)&gt;</p>"), void 0);
+});
+
+test("cleanSnippet decodes entities exactly once (an escaped entity stays escaped)", () => {
+	assert.equal(cleanSnippet("x &amp;lt; y"), "x &lt; y");
+	assert.equal(cleanSnippet("AT&amp;T &#38; T"), "AT&T & T");
 });
 
 test("buildRequestBody sends provider (the gateway REQUIRES it, model alone is a 400)", () => {
