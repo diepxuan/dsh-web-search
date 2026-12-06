@@ -179,6 +179,34 @@ timeout không retry khi vượt `retryBudgetMs`.
 `test/e2e-real.mjs` dựng `WebRuntime` thật với primary luôn throw, rồi gọi
 `ctx.web.search()` — đúng đường model đi — và nhận về 3 nguồn sống từ gateway.
 
+## Ba điểm dễ hiểu sai
+
+Ba điều dưới đây từng được mô tả sai trong chính commit message của repo này. Ghi
+lại đúng sự thật để session sau không "sửa" code theo mô tả cũ.
+
+**1. `cleanSnippet` KHÔNG idempotent — và không nên cố làm cho nó idempotent.**
+`&amp;lt;` là dạng escape của text `&lt;`, nên một lần gọi phải trả `&lt;`;
+gọi lần hai decode tiếp thành `<`. Muốn idempotent thật thì phải re-escape `&`
+vừa tạo — tức trả cho model `&amp;lt;` làm plain text, ngược mục đích. Hợp đồng
+đúng: **clean một giá trị raw từ gateway đúng một lần**. `mapResult` làm vậy
+(mỗi field clean từ raw, không clean output của chính nó), nên model thấy `&lt;`.
+
+**2. Retry timeout phụ thuộc thời điểm, không phụ thuộc loại lỗi.**
+Điều kiện là `elapsed + backoff + timeoutMs > retryBudgetMs`:
+
+| Trường hợp | projected | Retry? |
+|---|---|---|
+| timeout ngay (mạng chập sớm) | 30 150ms | **có** |
+| timeout tiêu hết 30s | 60 500ms | không |
+| timeout 30s + retry-after 5s | 70 000ms | không |
+
+**3. Teardown restore descriptor, không delete.** Khi unload: nếu `search` hiện
+là wrapper của chính plugin này thì restore đúng descriptor đã capture (hoặc
+delete nếu trước đó là prototype member). Nếu một plugin khác đã wrap đè lên thì
+**không làm gì** — không clobber layer còn sống, và giữ marker để reload không
+stack layer thứ hai. Logic nằm ở `restoreWrappedSearch`, export riêng để test
+được (`ctx.effect` chỉ chạy khi fiber unload).
+
 ## Peer dependencies
 
 ```json

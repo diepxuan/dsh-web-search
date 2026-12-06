@@ -159,9 +159,33 @@ test("cleanSnippet decodes before stripping, so escaped markup does not resurfac
 	assert.equal(cleanSnippet("<p>&lt;img src=x onerror=alert(1)&gt;</p>"), void 0);
 });
 
-test("cleanSnippet decodes entities exactly once (an escaped entity stays escaped)", () => {
+test("cleanSnippet decodes exactly one level per call", () => {
+	// `&amp;lt;` is the ESCAPED form of the literal text `&lt;`, so one pass must
+	// yield `&lt;`. This is NOT idempotent, by design: a second pass decodes again
+	// to `<`. Claiming otherwise would mean handing the model `&amp;lt;` as its
+	// plain text, so callers clean a raw gateway value exactly once (mapResult does).
 	assert.equal(cleanSnippet("x &amp;lt; y"), "x &lt; y");
 	assert.equal(cleanSnippet("AT&amp;T &#38; T"), "AT&T & T");
+});
+
+test("cleanSnippet documents its own one-way contract", () => {
+	// Pin the second-pass behaviour so nobody "fixes" it into false idempotency
+	// based on the old commit message. One way, one level, every call.
+	assert.equal(cleanSnippet(cleanSnippet("&amp;lt;")), "<");
+	assert.equal(cleanSnippet(cleanSnippet("&#38;lt;")), "<");
+	// A plain ampersand is stable, because it is not an entity.
+	assert.equal(cleanSnippet(cleanSnippet("AT&T")), "AT&T");
+});
+
+test("mapResult cleans each field once, never its own output", () => {
+	// The practical guarantee: a double-escaped entity in the gateway payload
+	// reaches the model as `&lt;`, not as `<`.
+	const result = mapResult(
+		{ results: [{ url: "https://a.test", title: "a &amp;lt; b", snippet: "c &amp;lt; d" }] },
+		5
+	);
+	assert.equal(result.sources[0].title, "a &lt; b");
+	assert.equal(result.sources[0].snippet, "c &lt; d");
 });
 
 test("buildRequestBody sends provider (the gateway REQUIRES it, model alone is a 400)", () => {

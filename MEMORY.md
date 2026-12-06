@@ -10,7 +10,7 @@ Cập nhật lần cuối: 2026-12-05.
 
 - **Đo trước khi đặt số.** `minIntervalMs: 1500` đến từ đo thật (1500ms → 10/10 sạch; 1200ms → 5/6 fail). Không đổi số mà không đo lại.
 - **Không retry 429.** `retry-after: 300` vượt budget 60s của `dsh-tool-web`.
-- **Retry phải lọt `retryBudgetMs` (55s), không chỉ lọt timeout từng lần.** Một lần timeout 30s đã gần hết budget, nên timeout thực tế không retry. Đừng "sửa" bằng cách retry timeout.
+- **Retry phải lọt `retryBudgetMs` (55s), không chỉ lọt timeout từng lần.** Công thức là `elapsed + backoff + timeoutMs > retryBudgetMs` — phụ thuộc **khi nào** attempt fail, không phụ thuộc loại lỗi. Hệ quả chính xác: timeout xảy ra sớm (mạng chập ngay) **vẫn retry** (~30s projected); timeout đã tiêu hết 30s **không** retry (~60s projected).
 - **`cleanSnippet` chỉ strip thẻ đúng hình dạng, và decode TRƯỚC khi strip.** Strip mọi `<...>` sẽ ăn mất `5 < 10 and 20 > 3`; decode sau strip sẽ dựng lại `&lt;script&gt;` thành markup sống.
 - **Disposer phải khôi phục layer `web.search` cũ, không `delete`.** `delete` làm mất wrapper của plugin khác chạy chung profile (vd `dsh-zero-trust`).
 - **Verify bằng `npm test`**, không phải `node test/*.mjs` trần — thiếu `--import ./test/resolve.mjs` sẽ `ERR_MODULE_NOT_FOUND` vì repo không có `node_modules`.
@@ -31,7 +31,7 @@ Review PR #1 tìm ra 4 lỗi, đã sửa hết trên chính branch `feat/web-sea
 
 1. **`cleanSnippet` ăn mất nội dung thật.** Regex `/<[^>]*>/` coi mọi cặp ngoặc nhọn là thẻ → `"5 < 10 and 20 > 3"` thành `"5 3"`. Thêm nữa decode entity **sau** khi strip nên `&lt;script&gt;` dựng lại thành markup sống. Sửa: decode trước, rồi chỉ strip thẻ đúng hình dạng `/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/giu`.
 2. **Disposer xoá layer của plugin khác.** `delete web.search` làm mất wrapper mà plugin trước đã cài, và xoá luôn wrapper plugin sau bọc lên trên. Sửa: chụp descriptor trước khi wrap, khôi phục khi unload; nếu layer hiện tại không phải của mình thì không đụng, và giữ marker để reload không chồng lớp.
-3. **Timeout bị retry, vượt budget.** `TimeoutError` trả `retriable: true`; 30s + 5s + 30s = 65s > budget 60s của tool. Thêm `retryBudgetMs` (default 55s): retry chỉ chạy nếu `elapsed + backoff + timeoutMs` lọt budget. Hệ quả đo được: timeout 30s **không** retry, lỗi mạng nhanh vẫn retry.
+3. **Timeout bị retry, vượt budget.** `TimeoutError` trả `retriable: true`; 30s + 5s + 30s = 65s > budget 60s của tool. Thêm `retryBudgetMs` (default 55s): retry chỉ chạy nếu `elapsed + backoff + timeoutMs` lọt budget. Hệ quả **chính xác**: timeout tiêu hết 30s thì không retry (60.5s projected), nhưng timeout xảy ra sớm thì vẫn retry (30.15s projected). Đừng mô tả là "timeout không retry" — sai.
 4. **`apiKeyEnv` sai grammar ném `TypeError` trần.** Sửa thành `WebError WEB_PROVIDER_CREDENTIAL_MISSING` để caller route được như mọi lỗi credential khác.
 
 Kèm theo: 6 test mới (23 unit + 22 integration), `npm test` + `engines`, đồng bộ lệnh verify trong AGENTS/CLAUDE/TOOLS, sửa README, đánh dấu BRIEF là tài liệu lịch sử.

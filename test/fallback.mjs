@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { Context } from "@deepseek-ai/cordis";
 import { WebRuntime, WebError } from "@deepseek-ai/dsh-web";
-import { apply, PROVIDER_ID } from "../lib/index.js";
+import { apply, PROVIDER_ID, restoreWrappedSearch } from "../lib/index.js";
 
 let passed = 0;
 const failures = [];
@@ -430,6 +430,105 @@ await test("a malformed apiKeyEnv surfaces a routable WebError, not a raw TypeEr
 			error.name !== "TypeError" &&
 			/must look like an environment variable name/u.test(error.message)
 	);
+});
+
+
+// ── the wrap teardown contract (previously untested: ctx.effect only fires on unload)
+
+/** Reproduce the exact state installFallback leaves behind, without a fiber. */
+function wrapState() {
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: "primary" });
+	web.registerSearchProvider({
+		id: "primary",
+		available: () => true,
+		async search() {
+			throw new WebError("boom", "WEB_PROVIDER_ERROR");
+		}
+	});
+	const marker = Symbol.for("@diepxuan/dsh-web-search-rest/wrapped");
+	const previous = Object.getOwnPropertyDescriptor(web, "search");
+	apply(ctx, makeConfig());
+	const wrapped = web.search;
+	return { web, marker, previous, wrapped };
+}
+
+await test("teardown restores an own descriptor installed by an earlier plugin", async () => {
+	// The realistic stack: some earlier plugin already owns `search` as an OWN
+	// property. Our wrap must put that exact function back rather than delete the
+	// property, which would drop the seam to the prototype and lose that layer.
+	const ctx = new Context();
+	const web = new WebRuntime(ctx, { searchProvider: "primary" });
+	web.registerSearchProvider({
+		id: "primary",
+		available: () => true,
+		async search() {
+			return { sources: [{ url: "https://earlier.test" }], truncated: false };
+		}
+	});
+	const earlier = async function search() {
+		return { sources: [{ url: "https://earlier.test" }], truncated: false };
+	};
+	Object.defineProperty(web, "search", { value: earlier, configurable: true, writable: true });
+	const marker = Symbol.for("@diepxuan/dsh-web-search-rest/wrapped");
+
+	const previous = Object.getOwnPropertyDescriptor(web, "search");
+	const wrapped = async function search() {
+		return { sources: [], truncated: false };
+	};
+	Object.defineProperty(web, "search", { value: wrapped, configurable: true, writable: true });
+	Object.defineProperty(web, marker, { value: true, configurable: true });
+
+	const removed = restoreWrappedSearch(web, wrapped, previous);
+	assert.equal(removed, true);
+	assert.equal(Object.getOwnPropertyDescriptor(web, "search")?.value, earlier, "the earlier plugin's function is back");
+	assert.equal(web[marker], void 0, "marker cleared when this wrap is undone");
+});
+
+await test("teardown leaves the seam on the prototype when nothing owned it before", async () => {
+	const { web, marker, previous, wrapped } = wrapState();
+	// No earlier plugin: `search` came from the prototype, so there is no own descriptor.
+	assert.equal(previous, void 0, "precondition: the seam was inherited");
+	assert.notEqual(wrapped, WebRuntime.prototype.search, "precondition: our wrap is installed");
+	const removed = restoreWrappedSearch(web, wrapped, previous);
+	assert.equal(removed, true);
+	assert.equal(Object.getOwnPropertyDescriptor(web, "search"), void 0, "own property removed, prototype reachable again");
+	assert.equal(web.search, WebRuntime.prototype.search, "the original seam is effective again");
+	assert.equal(web[marker], void 0, "marker cleared");
+});
+
+await test("teardown is a no-op when a later plugin wrapped on top", async () => {
+	const { web, marker, previous, wrapped } = wrapState();
+	// A later plugin wraps the seam, keeping our wrap as its inner layer.
+	const later = async function search(...args) {
+		return await wrapped.apply(this, args);
+	};
+	Object.defineProperty(web, "search", { value: later, configurable: true, writable: true });
+	const removed = restoreWrappedSearch(web, wrapped, previous);
+	assert.equal(removed, false, "a wrapper owned by someone else must not be clobbered");
+	assert.equal(Object.getOwnPropertyDescriptor(web, "search")?.value, later, "the later wrapper is still installed");
+	assert.equal(web[marker], true, "marker stays: our wrap is still reachable in the chain");
+});
+
+await test("teardown deletes the property when the wrap was the only owner", async () => {
+	const web = { search: async () => ({ sources: [], truncated: false }) };
+	const marker = Symbol.for("@diepxuan/dsh-web-search-rest/wrapped");
+	const wrapped = async function search() {
+		return { sources: [], truncated: false };
+	};
+	Object.defineProperty(web, "search", { value: wrapped, configurable: true, writable: true });
+	Object.defineProperty(web, marker, { value: true, configurable: true });
+	// previousSearch === undefined models an inherited (prototype) member.
+	const removed = restoreWrappedSearch(web, wrapped, void 0);
+	assert.equal(removed, true);
+	assert.equal(web.search, void 0, "no own property left behind");
+	assert.equal(web[marker], void 0);
+});
+
+await test("teardown called twice is idempotent", async () => {
+	const { web, previous, wrapped } = wrapState();
+	assert.equal(restoreWrappedSearch(web, wrapped, previous), true);
+	assert.equal(restoreWrappedSearch(web, wrapped, previous), false, "second call finds nothing of ours to undo");
 });
 
 if (failures.length > 0) {
