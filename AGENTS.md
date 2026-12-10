@@ -18,9 +18,9 @@ KHÔNG chỉ đọc AGENTS.md rồi thao tác luôn. Nếu có xung đột, ưu 
 
 Package `@diepxuan/dsh-web-search-rest` là một **DSH search provider** cộng thêm **fallback trong suốt** cho search mặc định:
 
-1. Đăng ký provider id `9router-search`, gọi `POST {baseURL}/search` của 9router — trả JSON trực tiếp, **không tốn token model**, 0.005 USD/query.
+1. Đăng ký provider id `9router-search`, gọi `POST {baseURL}/search` của 9router — trả JSON trực tiếp, **không tốn token model**. Chi phí tuỳ backend gateway chọn: 0 / 0.005 / 0.008 USD mỗi query.
 2. Bọc `ctx.web.search` trên service instance: primary (`deepseek-official`) fail → tự chuyển sang provider này ngay trong cùng lần gọi. Model không thấy lỗi, không cần agent quyết định.
-3. Serialize request (1500ms) để không đốt rate limit Brave Free (vượt ngưỡng → 429 + khoá 300s).
+3. Serialize request (`minIntervalMs`, code default 1500ms) để không đốt rate limit của backend có tính phí. Bundle patch đặt `0` vì backend xoay hiện tại không chặn; bật lại nếu ghim về brave-search (vượt ngưỡng → 429 + khoá 300s).
 
 `web.searchProvider` phải giữ `deepseek-official`. Đặt `9router-search` vào đó sẽ khiến `installFallback()` bỏ qua wrap và **vô hiệu hoá fallback**.
 
@@ -59,7 +59,7 @@ Repo nhỏ — toàn bộ nguồn:
 - **Máy có hai bản DSH**: service `dsh-web` chạy `/root/.npm-global/...` (0.2.0-rc.2); `dsh` trên PATH là `/root/.nvm/...` (0.2.2-rc.1). Thao tác profile PHẢI dùng `/root/.npm-global/bin/dsh`.
 - **Loader patch thay nguyên khối `config`**, không merge sâu. Muốn override một field phải restate toàn bộ config của row đó.
 - **Peer `dsh-*` là version gate**: exact range → plugin bị huỷ cài khi DSH lên bản mới; `^` chặn ở 0.3.0. Dùng `>=0.2.0-rc.2`. Peer **không thể bỏ** — `routeLinked` chỉ route import về bản trong installation khi package khai peer.
-- **Gateway route theo `provider`** (`brave-search`, `tavily`). `model: "websearch"` là alias hợp lệ, nhưng tên model chat (vd `deepseek-v4-flash`) trả HTTP 400 `Unknown provider`.
+- **Gateway route theo `provider`** khi có, ngược lại theo `model`. Bỏ trống `upstreamProvider` → gateway **xoay round-robin** qua các backend của nó (`searxng` 0 USD, `brave-search` 0.005, `tavily` 0.008 mỗi query), nên chi phí và chất lượng dao động giữa các lần gọi. Đặt tường minh để cố định.
 - **Rate limit đo được**: Brave Free ~1 request/1.5s. 1500ms spacing qua 10 request liên tiếp = sạch; 1200ms và 1000ms đều 429. Vượt ngưỡng → khoá 300s.
 - **9router KHÔNG chạy search phía server**: mọi model trả `tool_use`, không có `web_search_tool_result`. Đó là lý do provider mặc định (`/v1/messages`) luôn fail trên gateway này. Chỉ `api.deepseek.com/anthropic` gốc mới chạy search server-side.
 - KHÔNG đề xuất hạ bất kỳ lớp bảo vệ nào (Origin fence, cross-site/DNS-rebinding, `--trusted-host`, Cloudflare Access).

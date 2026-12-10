@@ -25,6 +25,21 @@ Cập nhật lần cuối: 2026-12-05.
 
 ## 1. Nhật ký thay đổi
 
+### 2026-12-10 — Bỏ `upstreamProvider`, phát hiện gateway xoay backend
+
+- Sếp yêu cầu bỏ `upstreamProvider` khỏi bundle patch. Đã bỏ, kèm `minIntervalMs: 0`
+  vì backend hiện tại không chặn (burst 4 request → 4/4 HTTP 200).
+- **Phát hiện quan trọng**: bỏ `provider` KHÔNG làm gateway chọn một backend cố định.
+  Đo 6 request liên tiếp cùng payload: `searxng` → `brave-search` → `tavily` →
+  lặp lại. Đây là **round-robin**, không phải default.
+- Hệ quả: chi phí mỗi query không dự đoán được (0 / 0.005 / 0.008 USD, trung bình
+  ~0.0043), chất lượng dao động theo backend.
+- Em đã viết comment sai trong patch ("that resolves to searxng") rồi tự phát hiện
+  và sửa. Bài học: đừng viết comment trước khi đo đủ mẫu — 1 lần đo không đủ kết luận
+  khi gateway có thể xoay.
+- Đã sửa: `cordis.patch.yml` (comment + config), `README.md`, `AGENTS.md`, `MEMORY.md`.
+
+
 ### 2026-12-05 — Fix review PR #1 (4 lỗi thật + 6 regression test)
 
 Review PR #1 tìm ra 4 lỗi, đã sửa hết trên chính branch `feat/web-search-rest-fallback`:

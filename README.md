@@ -64,7 +64,7 @@ Request — **`provider` là bắt buộc**, `model` chỉ là nhãn tương th�
 
 ```json
 {
-  "provider": "brave-search",
+  "provider": "<tuỳ chọn>",
   "model": "deepseek-v4-flash",
   "query": "...",
   "search_type": "web",
@@ -77,7 +77,21 @@ Request — **`provider` là bắt buộc**, `model` chỉ là nhãn tương th�
 
 Response: `results[]` với `title`/`url`/`snippet`/`published_at`; `snippet` còn
 HTML entity và thẻ nên plugin làm sạch trước khi đưa cho model. `usage.search_cost_usd`
-= **0.005 USD/query** (brave-search) hoặc **0.008** (tavily) — không miễn phí.
+= **0.005 USD/query** (brave-search), **0.008** (tavily), hoặc **0** (searxng) — không
+phải lúc nào cũng miễn phí.
+
+### Bỏ trống `upstreamProvider` = gateway xoay backend
+
+Đo thực tế, 6 request liên tiếp cùng payload:
+
+| | | |
+|---|---|---|
+| req1 searxng (0) | req2 brave-search (0.005) | req3 tavily (0.008) |
+| req4 searxng (0) | req5 brave-search (0.005) | req6 tavily (0.008) |
+
+Đây là **round-robin**, không phải một mặc định cố định. Hệ quả: chi phí mỗi query
+không dự đoán được (trung bình ~0.0043 trên ba backend này), và chất lượng kết quả
+dao động giữa các lần gọi. Bù lại không thấy 429 — burst 4 request trả 4/4 HTTP 200.
 
 Mã lỗi gateway và cách xử lý:
 
@@ -96,12 +110,12 @@ Mã lỗi gateway và cách xử lý:
 | `searchPath` | `/search` | route suffix |
 | `apiKeyEnv` | `NINEROUTER_API_KEY` | credential ref |
 | `apiKey` | — | literal key, chỉ dùng test |
-| `upstreamProvider` | `brave-search` | backend 9router dùng (`brave-search`, `tavily`) |
+| `upstreamProvider` | *(bỏ trống)* | để gateway tự xoay backend (`searxng`/`brave-search`/`tavily`). Đặt tường minh để cố định một backend |
 | `model` | `deepseek-v4-flash` | nhãn tương thích; gateway route bằng `provider`. Không đặt tên model chat ở đây nếu bỏ `provider` — sẽ 400 |
 | `searchType` | `web` | `search_type` |
 | `maxResults` | `5` | chỉ dùng khi caller không set `request.maxResults` |
 | `timeoutMs` | `30000` | timeout mỗi request |
-| `minIntervalMs` | `1500` | giãn cách start-to-start giữa request (ngưỡng đo được) |
+| `minIntervalMs` | `1500` trong code, `0` trong bundle patch | giãn cách start-to-start. Đo được 1500ms là ngưỡng của brave-search; backend xoay hiện tại không chặn nên patch đặt 0 |
 | `maxRetries` | `1` | 0 = tắt |
 | `maxRetryWaitMs` | `5000` | trần backoff |
 | `retryBudgetMs` | `55000` | tổng thời gian tối đa cho attempt + backoff; retry không lọt vào budget thì không thử |
