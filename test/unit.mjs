@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import {
 	buildRequestBody,
+	Config,
 	cleanSnippet,
 	gatewayErrorMessage,
 	isRetriableStatus,
@@ -188,7 +189,7 @@ test("mapResult cleans each field once, never its own output", () => {
 	assert.equal(result.sources[0].snippet, "c &lt; d");
 });
 
-test("buildRequestBody sends provider (the gateway REQUIRES it, model alone is a 400)", () => {
+test("buildRequestBody sends provider when one is named", () => {
 	const body = buildRequestBody({
 		upstreamProvider: "brave-search",
 		model: "deepseek-v4-flash",
@@ -203,6 +204,41 @@ test("buildRequestBody sends provider (the gateway REQUIRES it, model alone is a
 		search_type: "web",
 		max_results: 8
 	});
+});
+
+test("buildRequestBody OMITS provider when it is empty, rather than sending an empty string", () => {
+	// The regression behind a real outage: an empty string is rejected by the
+	// gateway with `400 Missing required field: provider (or model)`, while an
+	// absent field makes it derive the backend from `model`. Same "no choice",
+	// two different requests.
+	const body = buildRequestBody({
+		upstreamProvider: "",
+		model: "deepseek-v4-flash",
+		query: "q",
+		searchType: "web",
+		maxResults: 5
+	});
+	assert.equal(Object.hasOwn(body, "provider"), false, "no provider key at all");
+	assert.deepEqual(body, { model: "deepseek-v4-flash", query: "q", search_type: "web", max_results: 5 });
+});
+
+test("buildRequestBody treats a whitespace-only provider as no choice", () => {
+	const body = buildRequestBody({
+		upstreamProvider: "   ",
+		model: "deepseek-v4-flash",
+		query: "q",
+		searchType: "web",
+		maxResults: 1
+	});
+	assert.equal(Object.hasOwn(body, "provider"), false);
+});
+
+test("Config defaults upstreamProvider to empty, so the gateway chooses the backend", () => {
+	// Pinned because the old default was `brave-search`: once that provider lost its
+	// credential on the gateway, every search failed with
+	// `400 No credentials for provider: brave-search`. A default here must not name
+	// a backend the gateway may not have.
+	assert.equal(Config({}).upstreamProvider.get(), "");
 });
 
 test("isRetriableStatus retries 432 and 5xx but never 429 (retry-after is 300s)", () => {
