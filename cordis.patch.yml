@@ -18,23 +18,25 @@
       name: '@diepxuan/dsh-web-search-rest'
       config:
         baseURL: http://9router.diepxuan.corp:3000/v1
-        # No `upstreamProvider`: the gateway picks the backend itself.
+        # No `upstreamProvider` here on purpose, and the code default is empty too.
         #
-        # Measured, 6 identical requests in a row (same payload, max_results: 5):
-        #   req1 searxng (0)      req2 brave-search (0.005)   req3 tavily (0.008)
-        #   req4 searxng (0)      req5 brave-search (0.005)   req6 tavily (0.008)
-        # So this is ROUND-ROBIN across its configured backends, not one fixed
-        # default. Two consequences:
-        #   - cost per query is not predictable (0 / 0.005 / 0.008 USD), averaging
-        #     ~0.0043 on those three; cheaper than brave-only, but unmeasurable per call
-        #   - result quality varies between calls, because the backends differ
-        # A 4-request burst returned 4/4 HTTP 200, and no 429 was observed on this
-        # path, unlike brave-search pinned explicitly (1x200 + 3x429, 300s lockout).
+        # Omitting the key from this file alone was NOT enough: the schemastery
+        # default used to be `brave-search`, so the loader filled it back in and the
+        # plugin kept sending `provider: brave-search`. That went unnoticed until the
+        # gateway lost that provider's credential and every search started failing:
+        #   400 No credentials for provider: brave-search
+        # The default is now "" in lib/index.js, and buildRequestBody omits the field
+        # entirely when it is empty (sending "" is a different request, and the
+        # gateway rejects it with `400 Missing required field: provider (or model)`).
         #
-        # Given no observed throttling, serializing every 1.5s would only add
-        # latency: 4 concurrent queries would cost ~5s for no benefit. Kept at 0 so
-        # the fallback answers as fast as the gateway allows. Raise it again if the
-        # backend is pinned to a metered one.
+        # What the gateway does with no provider: it picks one itself. Measured, the
+        # same payload returned searxng / brave-search / tavily across runs, so treat
+        # cost (0 / 0.005 / 0.008 USD per query) and result quality as varying.
+        # Pin a backend here only if the gateway demonstrably holds its credential.
+        #
+        # With the backend rotating, no 429 was observed and a 4-request burst
+        # returned 4/4 HTTP 200, so serializing every 1.5s would only add latency.
+        # Raise minIntervalMs again if this is pinned to a metered backend.
         minIntervalMs: 0
         apiKeyEnv: NINEROUTER_API_KEY
         maxResults: 5
