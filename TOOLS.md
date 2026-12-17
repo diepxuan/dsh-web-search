@@ -44,14 +44,17 @@ Ghi chú môi trường riêng của workspace `@diepxuan/dsh-web-search-rest`.
 - Tạo/sửa file dự án bằng write/edit
 - `mkdir`, `cp`, `mv` trong thư mục dự án
 - Test trên bản sao trong `/tmp`
+- `git push` lên nhánh PR mới hoặc PR đang mở liên quan; `gh pr create/edit` cho PR mới/PR liên quan — được phép tự động theo SOUL.md
 - `node test/e2e-real.mjs` — **tốn tiền thật** (0.005 USD/query), chỉ chạy khi cần kiểm chứng gateway
+
+Quy tắc tuyệt đối: không push trực tiếp lên `main`; commit + push chỉ lên nhánh PR mới hoặc PR đang mở liên quan.
 
 **Ghi cần xin phép Sếp:**
 
 - `systemctl restart/reload/stop/start dsh-web` — kết thúc session agent đang chạy trong service
 - `dsh plugin --profile web add/remove` — thay đổi profile
 - Sửa `/root/.dsh/profiles/web/cordis.patch.yml`
-- `git push`, `gh pr create/edit`, `gh pr merge/close`
+- `gh pr merge/close`
 - `npm install/publish`
 - Mọi lệnh ghi ra ngoài workspace
 

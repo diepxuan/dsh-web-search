@@ -10,6 +10,8 @@ Mỗi session PHẢI đọc theo đúng thứ tự trong SOUL.md §4:
 
 1. **SOUL.md** → 2. **USER.md** → 3. **IDENTITY.md** → 4. **TOOLS.md** → 5. `memory/<hôm-nay>.md` → 6. `memory/<hôm-qua>.md` (nếu có) → 7. **MEMORY.md** (chỉ MAIN SESSION) → 8. **README.md**
 
+Nếu memory hôm nay chưa có, tự tạo và ghi `memory/<hôm-nay>.md` trước khi hành động (không cần Sếp yêu cầu).
+
 KHÔNG chỉ đọc AGENTS.md rồi thao tác luôn. Nếu có xung đột, ưu tiên: chỉ dẫn mới nhất của Sếp → SOUL.md → USER.md → IDENTITY.md → AGENTS.md → tài liệu dự án còn lại.
 
 ---
@@ -69,9 +71,9 @@ Repo nhỏ — toàn bộ nguồn:
 ## 4. Git Discipline
 
 - Remote: `git@github.com:diepxuan/dsh-web-search.git`, branch chính `main`. `.gitignore`: `node_modules`, `*.log`.
-- Mỗi task = 1 branch = 1 PR; KHÔNG commit thẳng lên `main`.
-- Không tự push / tạo PR / merge; chỉ khi Sếp nói rõ.
-- Merge PR dùng `gh pr merge <N> --squash --delete-branch`, KHÔNG `git merge` local.
+- Mỗi task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; KHÔNG commit thẳng lên `main`.
+- Được tự tạo PR cho task/heartbeat; chỉ commit + push lên PR mới hoặc PR đang mở liên quan; không push main; không tự merge/close.
+- Merge PR (chỉ khi Sếp yêu cầu rõ) dùng `gh pr merge <N> --squash --delete-branch`, KHÔNG `git merge` local.
 
 ---
 

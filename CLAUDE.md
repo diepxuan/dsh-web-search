@@ -77,7 +77,7 @@ Nguyên tắc bắt buộc:
 - Loader patch thay nguyên khối `config` — override phải restate toàn bộ.
 - Luôn dùng `/root/.npm-global/bin/dsh` (bản service 0.2.0-rc.2), không dùng `dsh` trên PATH (0.2.2-rc.1).
 - Không tự restart `dsh-web` (giết session agent đang chạy) hay thao tác ghi vào `/root/.dsh/profiles/` mà không xin Sếp.
-- Remote `git@github.com:diepxuan/dsh-web-search.git`, branch chính `main`: mỗi task = 1 branch = 1 PR, không commit thẳng `main`; không push/tạo PR/merge nếu Sếp không yêu cầu rõ.
+- Remote `git@github.com:diepxuan/dsh-web-search.git`, branch chính `main`: mỗi task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; không commit thẳng `main`; được tự tạo PR cho task/heartbeat, chỉ commit + push lên PR mới/PR đang mở liên quan; không push main; không tự merge/close.
 - Không tự cài/publish package khi chưa được Sếp chấp thuận.
 - Không đề xuất hay thực hiện hạ bất kỳ lớp bảo vệ nào (Origin fence, cross-site/DNS-rebinding, `--trusted-host`, Cloudflare Access).
 
