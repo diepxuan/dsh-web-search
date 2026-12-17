@@ -1,5 +1,7 @@
 # @diepxuan/dsh-web-search-rest — Long-term Memory
 
+> Chuẩn hoá 2026-12-17: runtime hiện tại DSH; workspace `/data/dsh-web-search/`; Git: task/heartbeat tự tạo PR, chỉ commit + push lên PR mới hoặc PR đang mở liên quan, không push `main`, không tự merge/close. Ghi chú lịch sử giữ nguyên bối cảnh.
+
 Memory dài hạn cho Bột trên dự án `@diepxuan/dsh-web-search-rest`. Ghi lại mọi thay đổi cơ chế, sự cố, bài học. Đọc trước mọi task lớn để không lặp lại lỗi cũ.
 
 Cập nhật lần cuối: 2026-12-05.
